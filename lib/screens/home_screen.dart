@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/restaurant_logo.dart';
+import 'food_menu_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
     return Scaffold(
       appBar: AppBar(
         leading: const Padding(
@@ -18,24 +17,7 @@ class HomeScreen extends StatelessWidget {
         ),
         title: const Text(AppBrand.appName),
       ),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const RestaurantLogo(size: 120),
-            const SizedBox(height: 24),
-            Text(
-              AppBrand.appName,
-              style: textTheme.headlineMedium?.copyWith(
-                color: AppBrand.coffeeBrown,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(AppBrand.tagline, style: textTheme.bodyLarge),
-          ],
-        ),
-      ),
+      body: const FoodMenuScreen(),
     );
   }
 }

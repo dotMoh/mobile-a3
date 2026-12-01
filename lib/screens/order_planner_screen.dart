@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../data/database_helper.dart';
 import '../models/food_item.dart';
+import '../models/order_plan.dart';
 import '../utils/formatters.dart';
 
 class OrderPlannerScreen extends StatefulWidget {
@@ -14,12 +15,13 @@ class OrderPlannerScreen extends StatefulWidget {
 
 class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
   final DatabaseHelper _db = DatabaseHelper.instance;
-  final TextEditingController _targetController = TextEditingController(); //holds user's daily target
+  final TextEditingController _targetController = TextEditingController();
   final Set<int> _selectedIds = {};
 
   List<FoodItem> _menu = [];
   DateTime _selectedDate = DateTime.now();
   bool _isLoading = true;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -33,7 +35,7 @@ class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
     super.dispose();
   }
 
-  Future<void> _loadMenu() async { //AI assisted, loads menu from database once on startup
+  Future<void> _loadMenu() async {
     final items = await _db.getAllFoodItems();
     if (!mounted) return;
     setState(() {
@@ -42,7 +44,7 @@ class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
     });
   }
 
-  double? get _targetCost { //parses target, null if empty or non-pos
+  double? get _targetCost {
     final value = double.tryParse(_targetController.text);
     return (value == null || value <= 0) ? null : value;
   }
@@ -58,7 +60,7 @@ class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
     return target != null && exceedsLimit(_totalCost, target);
   }
 
-  void _toggleItem(FoodItem item, bool selected) { //blocks selection that would push totals over target
+  void _toggleItem(FoodItem item, bool selected) {
     if (!selected) {
       setState(() => _selectedIds.remove(item.id));
       return;
@@ -82,7 +84,7 @@ class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
     setState(() => _selectedIds.add(item.id!));
   }
 
-  Future<void> _pickDate() async { //AI assisted, lets user choose order date
+  Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
@@ -101,26 +103,67 @@ class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  @override
-  Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+  bool get _canSave =>
+      !_isSaving &&
+      _targetCost != null &&
+      _selectedIds.isNotEmpty &&
+      !_isOverTarget;
+
+  Future<void> _savePlan() async {
+    final target = _targetCost;
+    if (!_canSave || target == null) return;
+
+    final existing = await _db.getOrderPlanByDate(_selectedDate);
+    if (!mounted) return;
+    if (existing != null) {
+      _showMessage(
+        'A plan already exists for ${formatDisplayDate(_selectedDate)}.',
+      );
+      return;
     }
 
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 96),
-      children: [
-        _buildTargetAndDate(context),
-        _buildBudgetSummary(context),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Text(
-            'Choose items',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ),
-        for (final item in _menu) _buildMenuTile(context, item),
-      ],
+    setState(() => _isSaving = true);
+    final plan = OrderPlan(
+      date: _selectedDate,
+      targetCost: target,
+      items: _selectedItems.map(PlanItem.fromFoodItem).toList(),
+    );
+    await _db.insertOrderPlan(plan);
+    if (!mounted) return;
+
+    _showMessage('Order plan saved for ${formatDisplayDate(_selectedDate)}.');
+    setState(() {
+      _selectedIds.clear();
+      _isSaving = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.only(bottom: 96),
+              children: [
+                _buildTargetAndDate(context),
+                _buildBudgetSummary(context),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Text(
+                    'Choose items',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                for (final item in _menu) _buildMenuTile(context, item),
+              ],
+            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _canSave ? _savePlan : null,
+        backgroundColor: _canSave ? null : Theme.of(context).disabledColor,
+        icon: const Icon(Icons.save),
+        label: const Text('Save plan'),
+      ),
     );
   }
 
@@ -158,7 +201,7 @@ class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
     );
   }
 
-  Widget _buildBudgetSummary(BuildContext context) { //main card that shows total, progressindicator, and budget status
+  Widget _buildBudgetSummary(BuildContext context) {
     final theme = Theme.of(context);
     final target = _targetCost;
     final total = _totalCost;
@@ -217,7 +260,7 @@ class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
     );
   }
 
-  Widget _buildMenuTile(BuildContext context, FoodItem item) { //a menu row, greyed if adding would exceed target
+  Widget _buildMenuTile(BuildContext context, FoodItem item) {
     final isSelected = _selectedIds.contains(item.id);
     final target = _targetCost;
     final wouldExceed = target != null &&

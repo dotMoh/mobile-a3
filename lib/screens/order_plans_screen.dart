@@ -4,6 +4,7 @@ import '../data/database_helper.dart';
 import '../models/order_plan.dart';
 import '../utils/formatters.dart';
 import '../widgets/order_plan_card.dart';
+import 'order_planner_screen.dart';
 
 class OrderPlansScreen extends StatefulWidget {
   const OrderPlansScreen({super.key});
@@ -62,6 +63,56 @@ class _OrderPlansScreenState extends State<OrderPlansScreen> {
     });
   }
 
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _refresh() async {
+    await _loadPlans();
+    if (_hasSearched) await _searchByDate();
+  }
+
+  Future<void> _editPlan(OrderPlan plan) async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => OrderPlannerScreen(existingPlan: plan),
+      ),
+    );
+    if (updated != true || !mounted) return;
+    _showMessage('Order plan updated.');
+    await _refresh();
+  }
+
+  Future<void> _deletePlan(OrderPlan plan) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete order plan?'),
+        content: Text(
+          'The plan for ${formatDisplayDate(plan.date)} will be deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    await _db.deleteOrderPlan(plan.id!);
+    if (!mounted) return;
+    _showMessage('Order plan deleted.');
+    await _refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -101,7 +152,12 @@ class _OrderPlansScreenState extends State<OrderPlansScreen> {
           const Text('No plans saved yet. Create one in the Plan tab.')
         else
           for (final plan in _plans)
-            OrderPlanCard(key: ValueKey('plan-${plan.id}'), plan: plan),
+            OrderPlanCard(
+              key: ValueKey('plan-${plan.id}'),
+              plan: plan,
+              onEdit: () => _editPlan(plan),
+              onDelete: () => _deletePlan(plan),
+            ),
       ],
     );
   }
@@ -122,6 +178,8 @@ class _OrderPlansScreenState extends State<OrderPlansScreen> {
       key: ValueKey('result-${result.id}'),
       plan: result,
       initiallyExpanded: true,
+      onEdit: () => _editPlan(result),
+      onDelete: () => _deletePlan(result),
     );
   }
 }

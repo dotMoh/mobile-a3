@@ -131,6 +131,29 @@ class DatabaseHelper {
     return plans;
   }
 
+  Future<void> updateOrderPlan(OrderPlan plan) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.update(
+        orderPlansTable,
+        plan.toMap(),
+        where: 'id = ?',
+        whereArgs: [plan.id],
+      );
+      await txn.delete(
+        orderPlanItemsTable,
+        where: 'plan_id = ?',
+        whereArgs: [plan.id],
+      );
+      await _insertPlanItems(txn, plan.id!, plan.items);
+    });
+  }
+
+  Future<int> deleteOrderPlan(int id) async {
+    final db = await database;
+    return db.delete(orderPlansTable, where: 'id = ?', whereArgs: [id]);
+  }
+
   Future<void> _insertPlanItems(
     DatabaseExecutor executor,
     int planId,

@@ -7,7 +7,11 @@ import '../models/order_plan.dart';
 import '../utils/formatters.dart';
 
 class OrderPlannerScreen extends StatefulWidget {
-  const OrderPlannerScreen({super.key});
+  final OrderPlan? existingPlan;
+
+  const OrderPlannerScreen({super.key, this.existingPlan});
+
+  bool get isEditing => existingPlan != null;
 
   @override
   State<OrderPlannerScreen> createState() => _OrderPlannerScreenState();
@@ -26,6 +30,14 @@ class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
   @override
   void initState() {
     super.initState();
+    final plan = widget.existingPlan;
+    if (plan != null) {
+      _targetController.text = plan.targetCost.toStringAsFixed(2);
+      _selectedDate = plan.date;
+      _selectedIds.addAll(
+        plan.items.map((item) => item.foodItemId).whereType<int>(),
+      );
+    }
     _loadMenu();
   }
 
@@ -40,6 +52,7 @@ class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
     if (!mounted) return;
     setState(() {
       _menu = items;
+      _selectedIds.retainWhere((id) => items.any((item) => item.id == id));
       _isLoading = false;
     });
   }
@@ -115,19 +128,29 @@ class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
 
     final existing = await _db.getOrderPlanByDate(_selectedDate);
     if (!mounted) return;
-    if (existing != null) {
+    if (existing != null && existing.id != widget.existingPlan?.id) {
       _showMessage(
-        'A plan already exists for ${formatDisplayDate(_selectedDate)}.',
+        'A plan already exists for ${formatDisplayDate(_selectedDate)}. '
+        'Edit it from the Plans tab.',
       );
       return;
     }
 
     setState(() => _isSaving = true);
     final plan = OrderPlan(
+      id: widget.existingPlan?.id,
       date: _selectedDate,
       targetCost: target,
       items: _selectedItems.map(PlanItem.fromFoodItem).toList(),
     );
+
+    if (widget.isEditing) {
+      await _db.updateOrderPlan(plan);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+      return;
+    }
+
     await _db.insertOrderPlan(plan);
     if (!mounted) return;
 
@@ -141,6 +164,9 @@ class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: widget.isEditing
+          ? AppBar(title: const Text('Edit order plan'))
+          : null,
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -162,7 +188,7 @@ class _OrderPlannerScreenState extends State<OrderPlannerScreen> {
         onPressed: _canSave ? _savePlan : null,
         backgroundColor: _canSave ? null : Theme.of(context).disabledColor,
         icon: const Icon(Icons.save),
-        label: const Text('Save plan'),
+        label: Text(widget.isEditing ? 'Update plan' : 'Save plan'),
       ),
     );
   }

@@ -6,11 +6,15 @@ import '../utils/formatters.dart';
 class OrderPlanCard extends StatelessWidget {
   final OrderPlan plan;
   final bool initiallyExpanded;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const OrderPlanCard({
     super.key,
     required this.plan,
     this.initiallyExpanded = false,
+    this.onEdit,
+    this.onDelete,
   });
 
   @override
@@ -45,6 +49,27 @@ class OrderPlanCard extends StatelessWidget {
                   Text(formatMoney(item.cost)),
                 ],
               ),
+            ),
+          if (onEdit != null || onDelete != null)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (onEdit != null)
+                  TextButton.icon(
+                    onPressed: onEdit,
+                    icon: const Icon(Icons.edit),
+                    label: const Text('Edit'),
+                  ),
+                if (onDelete != null)
+                  TextButton.icon(
+                    onPressed: onDelete,
+                    style: TextButton.styleFrom(
+                      foregroundColor: theme.colorScheme.error,
+                    ),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Delete'),
+                  ),
+              ],
             ),
         ],
       ),

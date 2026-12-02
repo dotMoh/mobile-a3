@@ -8,7 +8,7 @@ import 'seed_data.dart';
 
 class DatabaseHelper {
   DatabaseHelper._internal();
-  static final DatabaseHelper instance = DatabaseHelper._internal(); //singleton so the app shares one DB connection, AI suggested
+  static final DatabaseHelper instance = DatabaseHelper._internal();
 
   static const String _databaseName = 'order_planner.db';
   static const int _databaseVersion = 1;
@@ -19,7 +19,7 @@ class DatabaseHelper {
 
   Database? _database;
 
-  Future<Database> get database async { //database opener
+  Future<Database> get database async {
     _database ??= await _openDatabase();
     return _database!;
   }
@@ -29,14 +29,14 @@ class DatabaseHelper {
     return openDatabase(
       path,
       version: _databaseVersion,
-      onConfigure: (db) async { //AI assisted, enables foreign key enforcement
+      onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: _createTablesAndSeed,
     );
   }
 
-  Future<void> _createTablesAndSeed(Database db, int version) async { //creates tables and seeds the menu on first run
+  Future<void> _createTablesAndSeed(Database db, int version) async {
     await db.execute('''
       CREATE TABLE $foodItemsTable (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -45,13 +45,13 @@ class DatabaseHelper {
       )
     ''');
 
-    await db.execute(''' 
+    await db.execute('''
       CREATE TABLE $orderPlansTable (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        plan_date TEXT NOT NULL UNIQUE, 
+        plan_date TEXT NOT NULL UNIQUE,
         target_cost REAL NOT NULL
       )
-    '''); //UNIQUE, one plan per date
+    ''');
 
     await db.execute('''
       CREATE TABLE $orderPlanItemsTable (
@@ -65,7 +65,7 @@ class DatabaseHelper {
         FOREIGN KEY (food_item_id) REFERENCES $foodItemsTable (id)
           ON DELETE SET NULL
       )
-    '''); //Name and cost are copied so history survives meu changes
+    ''');
 
     final batch = db.batch();
     for (final item in seedFoodItems) {
@@ -80,7 +80,7 @@ class DatabaseHelper {
     return rows.map(FoodItem.fromMap).toList();
   }
 
-  Future<int> insertOrderPlan(OrderPlan plan) async { //AI assisted, inserts a plan and its items in a single transaction
+  Future<int> insertOrderPlan(OrderPlan plan) async {
     final db = await database;
     return db.transaction((txn) async {
       final planId = await txn.insert(orderPlansTable, plan.toMap());
@@ -101,6 +101,16 @@ class DatabaseHelper {
     return _buildPlan(db, rows.first);
   }
 
+  Future<List<OrderPlan>> getAllOrderPlans() async {
+    final db = await database;
+    final rows = await db.query(orderPlansTable, orderBy: 'plan_date DESC');
+    final plans = <OrderPlan>[];
+    for (final row in rows) {
+      plans.add(await _buildPlan(db, row));
+    }
+    return plans;
+  }
+
   Future<void> _insertPlanItems(
     DatabaseExecutor executor,
     int planId,
@@ -113,7 +123,7 @@ class DatabaseHelper {
     await batch.commit(noResult: true);
   }
 
-  Future<OrderPlan> _buildPlan( //loads plan's items and assembles OrderPlan
+  Future<OrderPlan> _buildPlan(
     DatabaseExecutor executor,
     Map<String, Object?> planRow,
   ) async {

@@ -80,6 +80,26 @@ class DatabaseHelper {
     return rows.map(FoodItem.fromMap).toList();
   }
 
+  Future<int> insertFoodItem(FoodItem item) async {
+    final db = await database;
+    return db.insert(foodItemsTable, item.toMap());
+  }
+
+  Future<int> updateFoodItem(FoodItem item) async {
+    final db = await database;
+    return db.update(
+      foodItemsTable,
+      item.toMap(),
+      where: 'id = ?',
+      whereArgs: [item.id],
+    );
+  }
+
+  Future<int> deleteFoodItem(int id) async {
+    final db = await database;
+    return db.delete(foodItemsTable, where: 'id = ?', whereArgs: [id]);
+  }
+
   Future<int> insertOrderPlan(OrderPlan plan) async {
     final db = await database;
     return db.transaction((txn) async {
